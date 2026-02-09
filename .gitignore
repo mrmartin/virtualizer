@@ -39,6 +39,10 @@ cloud-init/vm-*/
 .coverage
 htmlcov/
 
+# Request logs
+logs/
+*.jsonl
+
 # OS files
 .DS_Store
 Thumbs.db

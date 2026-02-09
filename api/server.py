@@ -9,6 +9,7 @@ from pathlib import Path
 from .routes import create_routes
 from .vm_manager import VMManager
 from .auth import require_api_key
+from .request_logger import setup_request_logging
 
 
 def create_app(config_path: str = "config/settings.yaml") -> Flask:
@@ -22,6 +23,10 @@ def create_app(config_path: str = "config/settings.yaml") -> Flask:
     
     with open(config_file, 'r') as f:
         config = yaml.safe_load(f)
+    
+    # Setup request logging
+    log_file = config.get('api', {}).get('log_file', 'logs/api_requests.jsonl')
+    logger = setup_request_logging(app, log_file)
     
     # Register routes
     routes_bp = create_routes(config_path)
@@ -41,6 +46,19 @@ def create_app(config_path: str = "config/settings.yaml") -> Flask:
     @require_api_key
     def health():
         return jsonify({'status': 'ok'}), 200
+    
+    # Logs endpoint (read-only, requires API key)
+    @app.route('/logs', methods=['GET'])
+    @require_api_key
+    def get_logs():
+        """Get recent API request logs"""
+        from flask import request as req
+        limit = req.args.get('limit', type=int, default=100)
+        logs = logger.get_logs(limit=limit)
+        return jsonify({
+            'total': len(logs),
+            'logs': logs
+        }), 200
     
     return app
 

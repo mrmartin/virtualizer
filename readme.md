@@ -326,6 +326,52 @@ X-API-Key: <api_key>
 
 ---
 
+### `GET /logs`
+
+Retrieve API request logs.
+
+**Authentication**: Required (API key)
+
+**Request Headers**:
+```
+X-API-Key: <api_key>
+```
+
+**Query Parameters**:
+- `limit` (optional): Maximum number of log entries to return (default: 100)
+
+**Response**
+
+```json
+{
+  "total": 50,
+  "logs": [
+    {
+      "timestamp": "2026-02-09T16:30:45.123456Z",
+      "api_key": "kk1nqhHd...kVt4",
+      "origin_ip": "127.0.0.1",
+      "method": "POST",
+      "endpoint": "/create",
+      "full_url": "http://127.0.0.1:8080/create",
+      "content": {
+        "json": {}
+      },
+      "user_agent": "curl/7.68.0"
+    }
+  ]
+}
+```
+
+**Example**:
+```bash
+curl -H "X-API-Key: YOUR_API_KEY_HERE" \
+  "http://127.0.0.1:8080/logs?limit=50"
+```
+
+**Note**: API keys in logs are masked (only first 8 and last 4 characters shown) for security.
+
+---
+
 ## VM Access Model
 
 * Each VM runs an SSH server
@@ -356,6 +402,8 @@ project-root/
 │   ├── api_keys.json.example
 │   ├── api_keys.json (copy from example, not in git)
 │   └── vm_ssh_key (generated, not in git)
+├── logs/
+│   └── api_requests.jsonl (request logs, not in git)
 ├── main.py
 ├── run_tests.py
 ├── requirements.txt
@@ -401,6 +449,13 @@ egrep -c '(vmx|svm)' /proc/cpuinfo
 * **All API endpoints require authentication via API keys**
 * API keys are stored as plaintext in `config/api_keys.json` (copy from `api_keys.json.example`)
 * The `api_keys.json` file is excluded from git for security
+* **All API requests are logged** to `logs/api_requests.jsonl` with:
+  * Timestamp
+  * Masked API key (first 8 + last 4 characters)
+  * Origin IP address
+  * Request method and endpoint
+  * Request content (JSON body, query params, form data)
+  * User agent
 * SSH keys for VM access are automatically generated and stored in `config/vm_ssh_key`
 * When the API server is stopped (Ctrl+C or kill), all running VMs are automatically stopped
 

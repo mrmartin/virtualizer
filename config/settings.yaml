@@ -3,6 +3,7 @@
 api:
   host: "127.0.0.1"
   port: 8080
+  log_file: "logs/api_requests.jsonl"
 
 vm:
   # VM resource defaults
