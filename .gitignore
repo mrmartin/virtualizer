@@ -1,0 +1,59 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# Virtual Environment
+venv/
+env/
+ENV/
+.venv
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# API Keys and Secrets (sensitive)
+config/api_keys.json
+config/vm_ssh_key
+config/vm_ssh_key.pub
+
+# VM Disk Images (large files)
+images/vm-disks/*.qcow2
+images/vm-disks/*.iso
+images/ubuntu-*.img
+images/*.img
+
+# Cloud-init generated files (per-VM)
+cloud-init/vm-*/
+
+# Test artifacts
+*.log
+.pytest_cache/
+.coverage
+htmlcov/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Temporary files
+*.tmp
+*.bak
+*.swp
+*~
+
+# Stray files
+list
+
+# Distribution / packaging
+dist/
+build/
+*.egg-info/
+.eggs/

@@ -1,0 +1,12 @@
+{
+  "keys": [
+    {
+      "key": "EXAMPLE_KEY_1_REPLACE_WITH_YOUR_OWN_RANDOM_KEY",
+      "description": "API Key 1"
+    },
+    {
+      "key": "EXAMPLE_KEY_2_REPLACE_WITH_YOUR_OWN_RANDOM_KEY",
+      "description": "API Key 2"
+    }
+  ]
+}

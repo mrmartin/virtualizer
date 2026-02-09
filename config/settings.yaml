@@ -1,0 +1,26 @@
+# VM Control API Configuration
+
+api:
+  host: "127.0.0.1"
+  port: 8080
+
+vm:
+  # VM resource defaults
+  ram_gb: 5
+  vcpus: 1
+  disk_gb: 25
+  
+  # Storage paths
+  disk_storage_path: "images/vm-disks"
+  base_image_path: "images/ubuntu-22.04-server-cloudimg-amd64.img"
+  
+  # Cloud-init
+  cloud_init_template: "cloud-init/user-data.yaml"
+  
+  # SSH configuration
+  ssh_key_path: "config/vm_ssh_key"
+  ssh_user: "ubuntu"
+  ssh_timeout: 30
+
+libvirt:
+  connection_uri: "qemu:///system"

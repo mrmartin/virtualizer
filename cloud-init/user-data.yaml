@@ -1,0 +1,42 @@
+#cloud-config
+users:
+  - name: ubuntu
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    groups: sudo
+    shell: /bin/bash
+    ssh_authorized_keys:
+      - PLACEHOLDER_SSH_PUBLIC_KEY
+
+# Enable passwordless sudo
+sudo:
+  users:
+    - ubuntu
+
+# Update packages on first boot
+package_update: true
+package_upgrade: true
+
+# Install basic packages
+packages:
+  - openssh-server
+  - curl
+  - wget
+  - net-tools
+
+# Write files
+write_files:
+  - path: /etc/ssh/sshd_config.d/99-vm-api.conf
+    content: |
+      PasswordAuthentication no
+      PubkeyAuthentication yes
+      PermitRootLogin no
+    owner: root:root
+    permissions: '0644'
+
+# Run commands on first boot
+runcmd:
+  - systemctl restart sshd
+  - systemctl enable sshd
+
+# Final message
+final_message: "VM is ready after $UPTIME seconds"
