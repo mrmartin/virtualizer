@@ -305,6 +305,45 @@ curl -X POST \
 
 ---
 
+### `POST /sendfile`
+
+Uploads a file **to the target VM** and stores it in `~/uploads` on the VM.
+
+**Authentication**: Required (API key)
+
+**Request Headers**:
+```
+X-API-Key: <api_key>
+```
+
+**Request Form** (multipart/form-data):
+- `vm_id`: VM id (e.g. `"vm-abc123"`)
+- `file`: file to upload (multipart file field)
+
+**Behavior**
+- Connects to the VM via SSH (starts the VM if needed)
+- Uploads the file using SFTP
+- Saves the file to `~/uploads/<filename>`
+
+**Response**
+```json
+{
+  "status": "uploaded",
+  "remote_path": "/home/ubuntu/uploads/myfile.txt"
+}
+```
+
+**Example**:
+```bash
+curl -X POST \
+  -H "X-API-Key: YOUR_API_KEY_HERE" \
+  -F "vm_id=vm-abc123" \
+  -F "file=@/path/to/localfile.txt" \
+  http://127.0.0.1:8080/sendfile
+```
+
+---
+
 ### `GET /health`
 
 Health check endpoint.

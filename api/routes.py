@@ -1,6 +1,7 @@
 """
 API Routes - HTTP endpoint handlers for VM management
 """
+import os
 from flask import Blueprint, request, jsonify
 from .vm_manager import VMManager
 from .ssh_manager import SSHManager
@@ -8,6 +9,7 @@ from .auth import require_api_key
 import yaml
 from pathlib import Path
 import time
+from werkzeug.utils import secure_filename
 
 
 def create_routes(config_path: str = "config/settings.yaml") -> Blueprint:
@@ -132,6 +134,67 @@ def create_routes(config_path: str = "config/settings.yaml") -> Blueprint:
                 'exit_code': exit_code
             }), 200
             
+        except ValueError as e:
+            return jsonify({'error': str(e)}), 404
+        except Exception as e:
+            return jsonify({'error': str(e)}), 500
+
+    @routes.route('/sendfile', methods=['POST'])
+    @require_api_key
+    def send_file():
+        """
+        Upload a file to the target VM and store it in ~/uploads.
+
+        Expected form fields:
+          - vm_id: managed VM id (e.g. "vm-xxxx")
+          - file: multipart file upload
+        """
+        try:
+            vm_id = request.form.get('vm_id')
+            if not vm_id:
+                return jsonify({'error': 'vm_id is required'}), 400
+
+            if 'file' not in request.files:
+                return jsonify({'error': 'file is required'}), 400
+
+            file = request.files['file']
+            if not file or not file.filename:
+                return jsonify({'error': 'A non-empty file is required'}), 400
+
+            # Avoid path traversal by removing any directory components.
+            raw_filename = os.path.basename(file.filename)
+            remote_filename = secure_filename(raw_filename)
+            if not remote_filename:
+                return jsonify({'error': 'Invalid filename'}), 400
+
+            # Get VM IP address (start VM if needed).
+            vm_ip = vm_manager.get_vm_ip(vm_id)
+            if not vm_ip:
+                try:
+                    vm_manager.start_vm(vm_id)
+                    time.sleep(5)
+                    vm_ip = vm_manager.get_vm_ip(vm_id, timeout=60)
+                except Exception:
+                    pass
+
+                if not vm_ip:
+                    return (
+                        jsonify({'error': 'VM is not running or IP address not available'}),
+                        400,
+                    )
+
+            # Wait for SSH to be available.
+            if not ssh_manager.wait_for_ssh(vm_ip, max_wait=30):
+                return jsonify({'error': 'SSH connection to VM failed or timed out'}), 500
+
+            remote_path = ssh_manager.upload_file(
+                host=vm_ip,
+                file_obj=file.stream,
+                remote_filename=remote_filename,
+            )
+
+            return jsonify({'status': 'uploaded', 'remote_path': remote_path}), 200
+
         except ValueError as e:
             return jsonify({'error': str(e)}), 404
         except Exception as e:

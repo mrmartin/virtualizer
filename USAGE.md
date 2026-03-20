@@ -68,6 +68,17 @@ curl -X POST http://127.0.0.1:8080/runcommand \
   -d '{"vm_id": "vm-abc123", "command": "apt update && apt install -y htop"}'
 ```
 
+### Upload File to VM
+Uploads a local file into the VM and stores it in `~/uploads`.
+
+```bash
+curl -X POST http://127.0.0.1:8080/sendfile \
+  -H "X-API-Key: YOUR_API_KEY_HERE" \
+  -F "vm_id=vm-abc123" \
+  -F "file=@/path/to/localfile.txt"
+# Response: {"status":"uploaded","remote_path":"/home/ubuntu/uploads/localfile.txt"}
+```
+
 ## Notes
 
 - The first VM creation will download the Ubuntu 22.04 cloud image (~600MB)

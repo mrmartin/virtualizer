@@ -5,7 +5,7 @@ import os
 import subprocess
 import paramiko
 from pathlib import Path
-from typing import Tuple, Optional
+from typing import Tuple, Optional, BinaryIO, Union
 import time
 
 
@@ -171,3 +171,83 @@ class SSHManager:
                 time.sleep(2)
         
         return False
+
+    def _uploads_dir(self) -> str:
+        """
+        Return the remote directory where uploaded files should be stored.
+        """
+        # Requirement: store in ~/uploads on the VM.
+        # We assume the SSH user's home is /home/<user>.
+        return f"/home/{self.ssh_user}/uploads"
+
+    def upload_file(
+        self,
+        host: str,
+        file_obj: BinaryIO,
+        remote_filename: str,
+        remote_dir: Optional[str] = None,
+        retries: int = 3,
+        wait_time: int = 5,
+    ) -> str:
+        """
+        Upload a file to the VM via SFTP.
+
+        Args:
+            host: VM IP address or hostname
+            file_obj: File-like object to upload (will be streamed)
+            remote_filename: Filename to use on the VM
+            remote_dir: Remote directory to upload into (defaults to ~/uploads)
+            retries: Number of retry attempts
+            wait_time: Wait time between retries (seconds)
+
+        Returns:
+            The full remote path where the file was written.
+        """
+        remote_dir = remote_dir or self._uploads_dir()
+        remote_path = f"{remote_dir}/{remote_filename}"
+
+        private_key = paramiko.RSAKey.from_private_key_file(str(self.ssh_key_path))
+        last_exception: Optional[Exception] = None
+
+        # Ensure we upload from the beginning if possible.
+        try:
+            file_obj.seek(0)
+        except Exception:
+            pass
+
+        for attempt in range(retries):
+            try:
+                ssh = paramiko.SSHClient()
+                ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+                ssh.connect(
+                    hostname=host,
+                    username=self.ssh_user,
+                    pkey=private_key,
+                    timeout=self.ssh_timeout,
+                    look_for_keys=False,
+                    allow_agent=False,
+                )
+
+                sftp = ssh.open_sftp()
+                try:
+                    sftp.stat(remote_dir)
+                except Exception:
+                    # Ensure the uploads directory exists in the user's home.
+                    sftp.mkdir(remote_dir)
+
+                # Stream upload without buffering the whole file in memory.
+                sftp.putfo(file_obj, remote_path)
+
+                sftp.close()
+                ssh.close()
+                return remote_path
+            except Exception as e:
+                last_exception = e
+                if attempt < retries - 1:
+                    time.sleep(wait_time)
+                else:
+                    raise RuntimeError(
+                        f"Failed to upload file after {retries} attempts: {str(e)}"
+                    )
+
+        raise RuntimeError(f"Failed to upload file: {str(last_exception)}")
