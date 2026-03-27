@@ -59,9 +59,47 @@ class VMManager:
             return yaml.safe_load(f)
     
     def _ensure_directories(self):
-        """Ensure required directories exist"""
+        """Ensure required directories exist with proper permissions for libvirt"""
         disk_path = self._resolve_path(self.config['vm']['disk_storage_path'])
         disk_path.mkdir(parents=True, exist_ok=True)
+        
+        # Set directory permissions so libvirt can access files
+        # Set group to libvirt and setgid bit so new files inherit the group
+        # NOTE: Even if directory exists, we need to ensure permissions are correct
+        try:
+            import grp
+            import stat
+            libvirt_gid = grp.getgrnam('libvirt').gr_gid
+            current_stat = disk_path.stat()
+            current_gid = current_stat.st_gid
+            current_mode = current_stat.st_mode
+            
+            # Check if permissions need to be updated
+            needs_update = False
+            if current_gid != libvirt_gid:
+                needs_update = True
+            if not (current_mode & stat.S_ISGID):
+                needs_update = True
+            if (current_mode & 0o0777) != 0o2775:
+                needs_update = True
+            
+            if needs_update:
+                # Change group to libvirt
+                os.chown(disk_path, -1, libvirt_gid)
+                # Set setgid bit and ensure directory is readable/writable by group
+                os.chmod(disk_path, 0o2775)  # rwxrwxr-x with setgid
+        except KeyError as e:
+            # libvirt group doesn't exist
+            print(f"ERROR: libvirt group not found. Cannot set directory permissions for {disk_path}")
+            print("Please install libvirt-daemon-system and ensure libvirt group exists")
+            raise RuntimeError(f"libvirt group not found: {e}")
+        except (PermissionError, OSError) as e:
+            # If we can't change permissions, warn but continue
+            print(f"WARNING: Could not set libvirt permissions on {disk_path}: {e}")
+            print(f"Current permissions: {oct(disk_path.stat().st_mode)}")
+            print(f"Current owner: {disk_path.stat().st_uid}:{disk_path.stat().st_gid}")
+            print("VM disk files may need manual permission fixes for libvirt access")
+            print(f"Try: sudo chgrp libvirt {disk_path} && sudo chmod 2775 {disk_path}")
         
         # Ensure images directory exists for base image
         base_image_path = self._resolve_path(self.config['vm']['base_image_path'])
@@ -152,7 +190,58 @@ class VMManager:
             if result.returncode != 0:
                 raise RuntimeError(f"Failed to create cloud-init ISO: {result.stderr}")
         
+        # CRITICAL: genisoimage/mkisofs doesn't respect setgid, so we must explicitly fix permissions
+        # Set permissions so libvirt can access the file
+        if not iso_path.exists():
+            raise RuntimeError(f"Cloud-init ISO was not created: {iso_path}")
+        
+        self._set_libvirt_permissions(iso_path)
+        
         return iso_path
+    
+    def _set_libvirt_permissions(self, file_path: Path):
+        """Set file permissions so libvirt can access the file"""
+        if not file_path.exists():
+            raise RuntimeError(f"Cannot set permissions: file does not exist: {file_path}")
+        
+        try:
+            import grp
+            libvirt_gid = grp.getgrnam('libvirt').gr_gid
+            # Change group to libvirt (keep owner, change group)
+            current_uid = file_path.stat().st_uid
+            os.chown(file_path, current_uid, libvirt_gid)
+            # Set permissions to 664 (rw-rw-r--) so owner and group can read/write
+            os.chmod(file_path, 0o664)
+            
+            # Verify the change worked
+            stat_info = file_path.stat()
+            if stat_info.st_gid != libvirt_gid:
+                raise RuntimeError(
+                    f"Failed to set libvirt group on {file_path}. "
+                    f"Current group: {stat_info.st_gid}, expected: {libvirt_gid}"
+                )
+            if (stat_info.st_mode & 0o0666) != 0o0664:
+                raise RuntimeError(
+                    f"Failed to set correct permissions on {file_path}. "
+                    f"Current mode: {oct(stat_info.st_mode)}, expected: 664"
+                )
+        except KeyError as e:
+            # libvirt group doesn't exist
+            error_msg = f"ERROR: libvirt group not found. Cannot set permissions for {file_path}"
+            print(error_msg)
+            print("Please install libvirt-daemon-system and ensure libvirt group exists")
+            raise RuntimeError(f"libvirt group not found: {e}")
+        except (PermissionError, OSError) as e:
+            # Permission denied - this is a critical error, we must raise it
+            error_msg = (
+                f"CRITICAL: Could not set libvirt permissions on {file_path}: {e}\n"
+                f"Current permissions: {oct(file_path.stat().st_mode)}\n"
+                f"Current owner: {file_path.stat().st_uid}:{file_path.stat().st_gid}\n"
+                f"File will not be accessible by libvirt-qemu user.\n"
+                f"Try: sudo chgrp libvirt {file_path} && sudo chmod 664 {file_path}"
+            )
+            print(error_msg)
+            raise RuntimeError(f"Failed to set libvirt permissions: {e}")
     
     def _ensure_base_image(self) -> Path:
         """Ensure base Ubuntu cloud image exists, download if needed"""
@@ -197,6 +286,14 @@ class VMManager:
         result = subprocess.run(cmd, capture_output=True, text=True)
         if result.returncode != 0:
             raise RuntimeError(f"Failed to create VM disk: {result.stderr}")
+        
+        # CRITICAL: qemu-img doesn't respect setgid, so we must explicitly fix permissions
+        # Set permissions so libvirt can access the file
+        if not disk_path.exists():
+            raise RuntimeError(f"VM disk file was not created: {disk_path}")
+        
+        # This will raise RuntimeError if permissions can't be set
+        self._set_libvirt_permissions(disk_path)
         
         return disk_path
     
